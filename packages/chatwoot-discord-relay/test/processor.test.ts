@@ -3,6 +3,7 @@
 
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
+import { MessageFlags } from "discord-api-types/v10";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Budget } from "../../../shared/budget.ts";
 import { chatwootClient } from "../../../shared/chatwoot/api.ts";
@@ -910,6 +911,28 @@ describe("processConversation", () => {
         ["@Bob in a reply", { parse: [] }],
       ]);
       expect(world.sent("GET", "/agents")).toEqual([]);
+    });
+  });
+
+  it("sends SuppressEmbeds on relayed customer messages while preserving IsComponentsV2 cards", async () => {
+    const world = new World();
+    world.messages = [
+      {
+        id: 1,
+        content: "Check [this link](https://evil.example/login) and https://evil.example/unfurl",
+        message_type: 0,
+        attachments: [{ file_type: "image", data_url: "https://evil.example/img.png" }],
+      },
+      { id: 2, content: "Reply from agent https://docs.example.com", message_type: 1 },
+    ];
+    await withStore(async (store) => {
+      await sync(store, testSettings());
+      const posts = world.posts();
+      expect(posts[0]?.thread).toBeNull();
+      expect(posts[0]?.body.flags).toBe(MessageFlags.SuppressEmbeds);
+      expect(posts[1]?.body.flags).toBe(MessageFlags.SuppressEmbeds);
+      expect(posts[2]?.body.flags).toBeUndefined();
+      expect(world.cards().map((card) => card.flags)).toEqual([MessageFlags.IsComponentsV2]);
     });
   });
 });

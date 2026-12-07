@@ -8,6 +8,7 @@ import {
   waitOnExecutionContext,
 } from "cloudflare:test";
 import { env } from "cloudflare:workers";
+import { MessageFlags } from "discord-api-types/v10";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { Budget } from "../../../shared/budget.ts";
@@ -787,6 +788,7 @@ describe("worker", () => {
           username: "Jane Doe",
           avatar_url: "https://gravatar.com/avatar/?d=mp&f=y&s=256",
           allowed_mentions: { parse: [] },
+          flags: MessageFlags.SuppressEmbeds,
         },
       },
     ]);

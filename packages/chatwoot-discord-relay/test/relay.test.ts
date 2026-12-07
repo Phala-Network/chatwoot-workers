@@ -1,4 +1,4 @@
-import { ComponentType } from "discord-api-types/v10";
+import { ComponentType, MessageFlags } from "discord-api-types/v10";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { LinkedAgent, RelayAssignee, RelayConversation, RelayMessage } from "../../../shared/types.ts";
 import { ticketCard } from "../src/commands/components.ts";
@@ -87,6 +87,7 @@ describe("Relay", () => {
       content:
         "-# via Live chat · Acme — Product App\n-# jane@example.com\n[Open in Chatwoot](<https://chatwoot.example.com/app/accounts/3/conversations/12>)",
       allowed_mentions: { parse: [] },
+      flags: MessageFlags.SuppressEmbeds,
     });
     expect(messageThread).toBe("thread-1");
     expect(first).toEqual({
@@ -94,6 +95,7 @@ describe("Relay", () => {
       username: "Jane Doe",
       avatar_url: AVATARS.contact,
       allowed_mentions: { parse: [] },
+      flags: MessageFlags.SuppressEmbeds,
     });
     expect(forum.patches).toEqual([]);
   });
@@ -709,6 +711,7 @@ describe("Relay", () => {
         username: "Jane Doe",
         avatar_url: "https://cdn.example.com/jane.png",
         allowed_mentions: { parse: [] },
+        flags: MessageFlags.SuppressEmbeds,
       },
     ]);
 
@@ -814,6 +817,52 @@ describe("Relay", () => {
       content: "🔒 **Internal note**\n<@592> please check, cc @Lee",
       allowed_mentions: { parse: [], users: ["592"] },
     });
+  });
+
+  it("suppresses Discord link embeds on incoming customer messages and responses while preserving Components V2 cards", async () => {
+    ({ relay, forum, tick } = relayWith({ card: ticketCard, maxChunks: 2 }));
+    const conversation = message().conversation;
+    await relay.relay(
+      message({
+        content: "See [docs](https://evil.example/login) and https://evil.example/track",
+        attachments: [{ type: "file", url: "https://evil.example/pic.png" }],
+      }),
+    );
+    await relay.relay(
+      message({
+        id: 102,
+        content: `${"https://evil.example/a ".repeat(120)}\n${"b".repeat(1900)}\n${"c".repeat(1900)}`,
+      }),
+    );
+    await relay.postResponse(3, conversation, "Feedback\n\n**CSAT:**\n• Feedback: https://evil.example/csat");
+    await relay.relay(
+      message({
+        id: 103,
+        messageType: "outgoing",
+        content: "Agent link https://docs.example.com",
+        sender: { name: "Sam", type: "user" },
+      }),
+    );
+    await relay.relay(message({ id: 104, messageType: "activity", content: "Assigned to Sam" }));
+    await relay.sync(3, conversation, "thread-1");
+
+    const starter = forum.calls[0]?.[1];
+    const incomingSingle = forum.calls[1]?.[1];
+    const incomingSplit = forum.calls.slice(2, 5).map(([, payload]) => payload);
+    const response = forum.calls[5]?.[1];
+    const outgoing = forum.calls[6]?.[1];
+    const activity = forum.calls[7]?.[1];
+    const card = forum.calls[8]?.[1];
+
+    expect(starter?.flags).toBe(MessageFlags.SuppressEmbeds);
+    expect(incomingSingle?.flags).toBe(MessageFlags.SuppressEmbeds);
+    expect(incomingSplit).toHaveLength(3);
+    expect(incomingSplit.every((part) => part.flags === MessageFlags.SuppressEmbeds)).toBe(true);
+    expect(response?.flags).toBe(MessageFlags.SuppressEmbeds);
+    expect(outgoing?.flags).toBeUndefined();
+    expect(activity?.flags).toBeUndefined();
+    expect(card?.flags).toBe(MessageFlags.IsComponentsV2);
+    expect(card).not.toHaveProperty("content");
   });
 
   it("renames the post when the contact's name changes, keeping the subject", async () => {
