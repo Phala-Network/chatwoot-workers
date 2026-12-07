@@ -546,7 +546,13 @@ describe("Relay", () => {
     expect(adopted.forum.calls).toEqual([
       [
         "adopted-thread",
-        { content: "On it", username: "Sam · Acme", avatar_url: AVATARS.chatwoot, allowed_mentions: { parse: [] } },
+        {
+          content: "On it",
+          username: "Sam · Acme",
+          avatar_url: AVATARS.chatwoot,
+          allowed_mentions: { parse: [] },
+          flags: MessageFlags.SuppressEmbeds,
+        },
       ],
     ]);
   });
@@ -673,6 +679,7 @@ describe("Relay", () => {
         username: "Chatwoot",
         avatar_url: AVATARS.chatwoot,
         allowed_mentions: { parse: [] },
+        flags: MessageFlags.SuppressEmbeds,
       },
     ]);
     expect(forum.archived.has("thread-1")).toBe(true);
@@ -692,7 +699,13 @@ describe("Relay", () => {
     expect(await relay.notify(3, message({ conversation: resolved }).conversation, "⚠️ Notice")).toBeTypeOf("string");
     expect(forum.calls.at(-1)).toEqual([
       "thread-1",
-      { content: "⚠️ Notice", username: "Chatwoot", avatar_url: AVATARS.chatwoot, allowed_mentions: { parse: [] } },
+      {
+        content: "⚠️ Notice",
+        username: "Chatwoot",
+        avatar_url: AVATARS.chatwoot,
+        allowed_mentions: { parse: [] },
+        flags: MessageFlags.SuppressEmbeds,
+      },
     ]);
     expect(forum.archived.has("thread-1")).toBe(false); // posting unarchived it
     await relay.sync(3, message({ conversation: resolved }).conversation, "thread-1");
@@ -819,7 +832,7 @@ describe("Relay", () => {
     });
   });
 
-  it("suppresses Discord link embeds on incoming customer messages and responses while preserving Components V2 cards", async () => {
+  it("suppresses Discord link embeds on relayed messages and responses while preserving Components V2 cards", async () => {
     ({ relay, forum, tick } = relayWith({ card: ticketCard, maxChunks: 2 }));
     const conversation = message().conversation;
     await relay.relay(
@@ -859,8 +872,8 @@ describe("Relay", () => {
     expect(incomingSplit).toHaveLength(3);
     expect(incomingSplit.every((part) => part.flags === MessageFlags.SuppressEmbeds)).toBe(true);
     expect(response?.flags).toBe(MessageFlags.SuppressEmbeds);
-    expect(outgoing?.flags).toBeUndefined();
-    expect(activity?.flags).toBeUndefined();
+    expect(outgoing?.flags).toBe(MessageFlags.SuppressEmbeds);
+    expect(activity?.flags).toBe(MessageFlags.SuppressEmbeds);
     expect(card?.flags).toBe(MessageFlags.IsComponentsV2);
     expect(card).not.toHaveProperty("content");
   });

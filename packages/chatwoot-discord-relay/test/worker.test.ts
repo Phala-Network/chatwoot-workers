@@ -916,6 +916,7 @@ describe("worker", () => {
         username: "Chatwoot",
         avatar_url: "https://chatwoot.example.com/favicon-512x512.png",
         allowed_mentions: { parse: [] },
+        flags: MessageFlags.SuppressEmbeds,
       },
     });
     expect(JSON.parse(world.sent("PATCH", /^\/api\/v10\/channels\/\d+$/).at(-1)?.body ?? "")).toEqual({

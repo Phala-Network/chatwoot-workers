@@ -914,7 +914,7 @@ describe("processConversation", () => {
     });
   });
 
-  it("sends SuppressEmbeds on relayed customer messages while preserving IsComponentsV2 cards", async () => {
+  it("sends SuppressEmbeds on relayed messages while preserving IsComponentsV2 cards", async () => {
     const world = new World();
     world.messages = [
       {
@@ -931,7 +931,7 @@ describe("processConversation", () => {
       expect(posts[0]?.thread).toBeNull();
       expect(posts[0]?.body.flags).toBe(MessageFlags.SuppressEmbeds);
       expect(posts[1]?.body.flags).toBe(MessageFlags.SuppressEmbeds);
-      expect(posts[2]?.body.flags).toBeUndefined();
+      expect(posts[2]?.body.flags).toBe(MessageFlags.SuppressEmbeds);
       expect(world.cards().map((card) => card.flags)).toEqual([MessageFlags.IsComponentsV2]);
     });
   });

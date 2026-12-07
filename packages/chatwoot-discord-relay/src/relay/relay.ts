@@ -560,8 +560,6 @@ export class Relay {
     const username = senderName(message);
     const avatar = senderAvatar(message, this.options.avatars);
     const agents = [...(message.mentionedAgents?.values() ?? [])];
-    // Customer text and attachments can carry arbitrary URLs; suppress Discord link unfurling.
-    const flags = message.messageType === "incoming" ? MessageFlags.SuppressEmbeds : undefined;
     const parts: WebhookMessage[] = kept.map((chunk, index) => {
       const last = index === kept.length - 1;
       const content = last ? [chunk, ...notification.lines].join("\n") : chunk;
@@ -575,7 +573,7 @@ export class Relay {
         username,
         avatar_url: avatar,
         allowed_mentions: users.size > 0 ? { parse: [], users: [...users] } : { parse: [] },
-        ...(flags !== undefined ? { flags } : {}),
+        flags: MessageFlags.SuppressEmbeds,
       };
     });
     if (chunks.length > maxChunks) {
@@ -587,7 +585,7 @@ export class Relay {
         username,
         avatar_url: avatar,
         allowed_mentions: { parse: [] },
-        ...(flags !== undefined ? { flags } : {}),
+        flags: MessageFlags.SuppressEmbeds,
         ...(fullText
           ? { files: [{ blob: new Blob([text], { type: "text/plain;charset=utf-8" }), filename: "message.txt" }] }
           : {}),
@@ -801,6 +799,7 @@ export class Relay {
       username: SYSTEM_USERNAME,
       avatar_url: this.options.avatars.chatwoot,
       allowed_mentions: { parse: [] },
+      flags: MessageFlags.SuppressEmbeds,
     };
   }
 

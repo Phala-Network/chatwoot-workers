@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.55.1] - 2026-12-07
+
+### Fixed
+
+- Suppress Discord link embeds on every relayed webhook message, including delivery notices and
+  outgoing agent or bot replies. Components V2 ticket cards keep their required flag.
+
 ## [0.55.0] - 2026-11-10
 
 ### Added
@@ -1026,7 +1033,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   per-invocation subrequest budget, and a cron reconciliation sweep for missed webhooks.
 - Verification of Chatwoot webhook HMAC signatures and Discord Ed25519 interaction signatures.
 
-[Unreleased]: https://github.com/Phala-Network/chatwoot-workers/compare/chatwoot-discord-relay@0.55.0...HEAD
+[Unreleased]: https://github.com/Phala-Network/chatwoot-workers/compare/chatwoot-discord-relay@0.55.1...HEAD
+[0.55.1]: https://github.com/Phala-Network/chatwoot-workers/compare/chatwoot-discord-relay@0.55.0...chatwoot-discord-relay@0.55.1
 [0.55.0]: https://github.com/Phala-Network/chatwoot-workers/compare/chatwoot-discord-relay@0.54.0...chatwoot-discord-relay@0.55.0
 [0.54.0]: https://github.com/Phala-Network/chatwoot-workers/compare/chatwoot-discord-relay@0.53.0...chatwoot-discord-relay@0.54.0
 [0.53.0]: https://github.com/Phala-Network/chatwoot-workers/compare/chatwoot-discord-relay@0.52.0...chatwoot-discord-relay@0.53.0
