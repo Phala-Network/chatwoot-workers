@@ -500,6 +500,8 @@ export class Relay {
       username: customerName(conversation.contact),
       avatar_url: customerAvatar(conversation.contact.avatarUrl, avatars),
       allowed_mentions: { parse: [] },
+      // Customer responses can carry URLs; suppress link previews and crawler fetches.
+      flags: MessageFlags.SuppressEmbeds,
     });
     if (messageId) this.customerWrote(accountId, conversation.id, messageId);
     return messageId;
@@ -571,6 +573,7 @@ export class Relay {
         username,
         avatar_url: avatar,
         allowed_mentions: users.size > 0 ? { parse: [], users: [...users] } : { parse: [] },
+        flags: MessageFlags.SuppressEmbeds,
       };
     });
     if (chunks.length > maxChunks) {
@@ -582,6 +585,7 @@ export class Relay {
         username,
         avatar_url: avatar,
         allowed_mentions: { parse: [] },
+        flags: MessageFlags.SuppressEmbeds,
         ...(fullText
           ? { files: [{ blob: new Blob([text], { type: "text/plain;charset=utf-8" }), filename: "message.txt" }] }
           : {}),
@@ -649,6 +653,7 @@ export class Relay {
       username: SYSTEM_USERNAME,
       avatar_url: this.options.avatars.chatwoot,
       allowed_mentions: { parse: [] },
+      flags: MessageFlags.SuppressEmbeds,
     };
     const tags = this.postTags(accountId, conversation);
     if (tags.length > 0) post.applied_tags = tags;
@@ -794,6 +799,7 @@ export class Relay {
       username: SYSTEM_USERNAME,
       avatar_url: this.options.avatars.chatwoot,
       allowed_mentions: { parse: [] },
+      flags: MessageFlags.SuppressEmbeds,
     };
   }
 
