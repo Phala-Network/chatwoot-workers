@@ -1,5 +1,7 @@
 # chatwoot-router
 
+[Optional monitoring webhook](#monitoring-webhook)
+
 A native Chatwoot agent bot that uses [TypeSafe's System One API](https://docs.typesafe.ai) to assign owners, add topic and
 kind labels, send canned responses, and resolve or snooze tickets. Runs on Cloudflare Workers independently
 of [chatwoot-discord-relay](https://github.com/Phala-Network/chatwoot-workers/tree/main/packages/chatwoot-discord-relay). The Workers coordinate through Chatwoot status.
@@ -233,3 +235,41 @@ Redaction is best effort, not anonymization: other personal information can stil
 contact's email domain is sent on purpose (never the address or name). Logs contain
 ids and outcomes, never message bodies or credentials. See [SECURITY.md](https://github.com/Phala-Network/chatwoot-workers/blob/main/SECURITY.md),
 [CONTRIBUTING.md](https://github.com/Phala-Network/chatwoot-workers/blob/main/CONTRIBUTING.md) and [CHANGELOG.md](https://github.com/Phala-Network/chatwoot-workers/blob/main/packages/chatwoot-router/CHANGELOG.md). Licensed under [MIT](https://github.com/Phala-Network/chatwoot-workers/blob/main/packages/chatwoot-router/LICENSE).
+
+## Monitoring webhook
+
+1. Create a dedicated Chatwoot API inbox with single-conversation locking off, no outbound callback,
+   and no customer integrations. Create a synthetic monitoring contact per source without email or phone.
+   Record the contact ID and its inbox `source_id`. Give the router agent token access to this inbox.
+   Include the inbox in the normal relay and routing configuration. Review automatic assignment rules
+   since assigned tickets stay open on recovery.
+2. Set the optional `ALERT_SOURCES` Worker secret in the private deployment. Use a unique random secret
+   per source (at least 32 characters). Keep source names stable and use a fresh name when changing targets.
+   Deploy the router normally with its existing SQLite ROUTER binding. An absent binding for `ALERT_SOURCES`
+   disables intake. Example secret structure with fictional values follows.
+
+```json
+{"probes":{"secret":"replace-with-a-unique-random-secret","account":1,"inbox":9,"contact":7,"sourceId":"monitor"}}
+```
+
+3. POST UTF-8 JSON up to 16 KiB to `/alerts/probes`. Send Unix seconds in `X-Alert-Timestamp`
+   (within five minutes) and `sha256=` followed by the hex HMAC-SHA256 of the timestamp, a literal dot
+   and the exact request bytes in `X-Alert-Signature`. Use the source secret as the UTF-8 key.
+   A trusted sender can map provider alerts to this generic format. Strip sensitive data from summaries.
+
+```json
+{"incident":"db-1","eventId":"evt-1","status":"firing","severity":"critical","summary":"High latency"}
+```
+
+Use `firing` or `resolved`, severity `info`, `warning` or `critical`, and 1–2000 summary characters.
+IDs accept 1–128 ASCII letters, digits, dots, underscores, colons or hyphens. Deliver in incident order.
+A 202 acknowledges durable intake. Retry with the same event ID and a fresh signature. Completed IDs are
+retained for at least seven days per source and incident. Each new event ID adds an incoming message
+on firing or a private note on recovery. Recovery checks assignment and first reply before and after
+the note. Chatwoot has no atomic conditional resolve, so an agent can still act between check and write.
+
+In staging replay one firing, send a second event and recover with a third. Verify one conversation,
+two incoming messages, source and severity labels and one private note. Repeat with an assigned ticket
+and verify it stays open. Delivery errors retry after one minute and block only that incident. Check
+`alert delivery failed` warnings and verify inbox settings and token access. A lost Chatwoot response
+can cause a duplicate write on retry. To roll back, stop senders, drain pending alerts and remove the secret.

@@ -3,6 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import { isFreshTimestamp, verifyChatwootSignature } from "../../../shared/chatwoot/signature.ts";
 import { ConfigError } from "../../../shared/config.ts";
 import { errorFields, log } from "../../../shared/log.ts";
+import { receiveAlert } from "./alerts.ts";
 import type { Env } from "./env.ts";
 import { conversationRouter, sweeper } from "./router.ts";
 import { routesAccount } from "./routing.ts";
@@ -55,6 +56,10 @@ app.post("/chatwoot/agent-bot", bodyLimit({ maxSize: 2 * 1024 * 1024 }), async (
   );
   return context.json({ ok: true });
 });
+
+app.post("/alerts/:source", bodyLimit({ maxSize: 16384 }), (context) =>
+  receiveAlert(context.env, context.req.param("source"), context.req.raw),
+);
 
 app.notFound((context) => context.text("not found", 404));
 app.onError((error, context) => {

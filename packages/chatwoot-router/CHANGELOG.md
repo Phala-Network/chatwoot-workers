@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Optional signed generic monitoring alerts with incident threads and guarded recovery (#137).
+
 ## [0.13.0] - 2026-11-03
 
 ### Added

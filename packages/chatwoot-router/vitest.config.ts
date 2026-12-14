@@ -29,6 +29,15 @@ export default defineConfig({
               },
             },
           },
+          ALERT_SOURCES: JSON.stringify({
+            probes: {
+              secret: "fictional-monitor-secret-123456789",
+              account: 1,
+              inbox: 9,
+              contact: 7,
+              sourceId: "monitor",
+            },
+          }),
           CHATWOOT_TOKEN: "agent-token",
           CHATWOOT_AGENT_BOT_SECRETS: JSON.stringify({ "1": "secret-acme", "2": "secret-globex" }),
           TYPESAFE_API_KEY: "ts-key",

@@ -9,6 +9,7 @@ import { ChatwootError, CONVERSATIONS_PER_PAGE, chatwootClient } from "../../../
 import { parseJson } from "../../../shared/json.ts";
 import { errorFields, log } from "../../../shared/log.ts";
 import { QueueStore, retryDelay } from "../../../shared/store.ts";
+import { type Alert, alertAlarm, enqueueAlert } from "./alerts.ts";
 import type { Env } from "./env.ts";
 import { routeConversation, routesAccount } from "./routing.ts";
 import { loadSettings } from "./settings.ts";
@@ -61,7 +62,12 @@ export class Router extends DurableObject<Env> {
     await this.schedule();
   }
 
+  async enqueueAlert(alert: Alert) {
+    await enqueueAlert(this.ctx.storage, alert);
+  }
+
   override async alarm(): Promise<void> {
+    if (await this.ctx.storage.get("monitor")) return alertAlarm(this.ctx.storage, this.env);
     const settings = await loadSettings(this.env);
     const budget = new Budget(settings.config.subrequestBudget);
     const chatwoot = chatwootClient(settings.config.chatwoot.baseUrl, settings.secrets.CHATWOOT_TOKEN, budget.fetch);
