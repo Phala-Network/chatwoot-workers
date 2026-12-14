@@ -43,6 +43,14 @@ export const configSchema = z
           /** Shown in post titles ("[Name #12] ...") and command confirmations. */
           name: z.string().min(1),
           forumChannelId: snowflake,
+          intake: z
+            .strictObject({
+              guildId: snowflake,
+              channelIds: z.array(snowflake).min(1),
+              inboxId: z.number().int().positive(),
+              replies: z.boolean().default(false),
+            })
+            .optional(),
           /** Relay only conversations of these inboxes. Unset: every inbox. */
           inboxIds: z.array(z.number().int().positive()).min(1).optional(),
           /** The card also shows the latest private note by this agent bot of the account. Unset: none. */
@@ -52,7 +60,15 @@ export const configSchema = z
       .min(1)
       .refine((accounts) => unique(accounts.map((account) => account.id)), {
         message: "account ids must be unique",
-      }),
+      })
+      .refine(
+        (accounts) => unique(accounts.flatMap((a) => a.intake?.channelIds ?? [])),
+        "each intake channel must have one account",
+      )
+      .refine(
+        (accounts) => accounts.every((a) => !a.intake || !a.inboxIds || a.inboxIds.includes(a.intake.inboxId)),
+        "intake inbox must be relayed",
+      ),
     agents: z
       .array(
         z.strictObject({
