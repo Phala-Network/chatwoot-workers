@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Optional private resolution notes for one label or all tickets, with a one-click bypass and optional
+  triage summary prefill (#138).
+
 ## [0.55.1] - 2026-12-07
 
 ### Fixed

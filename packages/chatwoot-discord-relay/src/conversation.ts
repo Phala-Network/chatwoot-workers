@@ -32,7 +32,7 @@ import { DiscordHttpError, DiscordRest } from "./discord/rest.ts";
 import type { Env } from "./env.ts";
 import { hub } from "./hub.ts";
 import { latestMessageId, type ProcessorContext, processConversation, relayFor } from "./relay/processor.ts";
-import { isUnknownCard } from "./relay/relay.ts";
+import { isUnknownCard, syncedLabels } from "./relay/relay.ts";
 import { processMessageUpdate } from "./relay/updates.ts";
 import { loadSettings } from "./settings.ts";
 import { type Job, Store } from "./store.ts";
@@ -143,12 +143,26 @@ export class Conversation extends DurableObject<Env> {
    * draft is kept for Reply with draft, and the post's card offers it under the answer (Relay.answered).
    * Each answer is taken once, so a repeated call adds nothing.
    */
-  async triageAnswered(answer: { threadId: string; answerId: string; replyTo: string; draft: string }): Promise<void> {
+  async triageAnswered(answer: {
+    threadId: string;
+    answerId: string;
+    replyTo: string;
+    draft: string;
+    summary?: string | undefined;
+  }): Promise<void> {
     const ticket = this.store.ticketForThread(answer.threadId);
     if (!ticket || this.store.get(answerKey(answer.answerId)) !== undefined) return;
     this.store.set(answerKey(answer.answerId), answer.draft, ANSWER_TTL_MS);
+    if (answer.summary) this.store.set(`summary:${answer.answerId}`, answer.summary, ANSWER_TTL_MS);
     this.enqueue({ type: "answer", ...ticket, answerId: answer.answerId, replyTo: answer.replyTo });
     await this.schedule();
+  }
+
+  /** Read the same answer selected for the card, even after its reply draft was used. */
+  async resolutionContext(accountId: number, conversationId: number) {
+    const post = this.store.conversation(accountId, conversationId);
+    const summary = post?.answerId ? this.store.get(`summary:${post.answerId}`) : undefined;
+    return { labels: syncedLabels(post?.state), ...(summary ? { summary } : {}) };
   }
 
   /** The draft the triage bot's hook sent with an answer, while it is kept. */

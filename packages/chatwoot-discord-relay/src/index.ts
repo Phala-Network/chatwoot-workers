@@ -11,7 +11,7 @@ import { eventTarget, isFreshTimestamp, verifyChatwootSignature } from "./chatwo
 import { FAILED } from "./commands/common.ts";
 import { CONTENT_MAX } from "./commands/definitions.ts";
 import { readDraft } from "./commands/draft.ts";
-import { handleInteraction, privately } from "./commands/handler.ts";
+import { handleInteraction, privately, redact } from "./commands/handler.ts";
 import { ConfigError } from "./config.ts";
 import { conversationStub } from "./conversation.ts";
 import { DiscordRest } from "./discord/rest.ts";
@@ -81,6 +81,7 @@ const answerSchema = z.strictObject({
   answerId: z.string().regex(/^\d{17,20}$/),
   replyTo: z.string().regex(/^\d{17,20}$/),
   draft: z.string().trim().min(1).max(CONTENT_MAX),
+  summary: z.string().trim().max(CONTENT_MAX).transform(redact).optional(),
 });
 
 app.post("/triage/answered", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
@@ -135,6 +136,8 @@ app.post("/discord/interactions", bodyLimit({ maxSize: 1024 * 1024 }), async (c)
         ticket = (await hub(c.env).ticketForThread(threadId)) ?? undefined;
         return ticket;
       },
+      resolutionContext: ({ accountId, conversationId }) =>
+        conversationStub(c.env, accountId, conversationId).resolutionContext(accountId, conversationId),
       draftOf: async (threadId, answerId) => {
         const kept = ticket
           ? await conversationStub(c.env, ticket.accountId, ticket.conversationId).answerDraft(answerId)

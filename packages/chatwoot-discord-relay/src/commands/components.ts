@@ -25,6 +25,7 @@ export const BUTTONS = {
   /** The menu Assign to shows. */
   assignee: "ticket:assignee",
   resolve: "ticket:resolve",
+  skipResolution: "ticket:resolve-without-note",
   reopen: "ticket:reopen",
   snooze: "ticket:snooze",
   block: "ticket:block",
@@ -134,7 +135,11 @@ const STATUS_NAMES: Record<string, string> = {
  * status allows, then Block and Manage. Only the first button is coloured; the others are told
  * apart by their emoji, which a coloured button would hide.
  */
-export function ticketCard(ticket: CardTicket, answerId?: string): APIMessageTopLevelComponent[] {
+export function ticketCard(
+  ticket: CardTicket,
+  answerId?: string,
+  resolutionNote?: string,
+): APIMessageTopLevelComponent[] {
   const assignee = ticket.assignee === null ? undefined : defused(ticket.assignee);
   const more = ticket.labels.length - CARD_LABELS;
   const summary = [
@@ -160,6 +165,8 @@ export function ticketCard(ticket: CardTicket, answerId?: string): APIMessageTop
       : ticket.status === "snoozed"
         ? [reopen, resolve]
         : [resolve, button(BUTTONS.snooze, "Snooze 7 days", "😴")];
+  if (ticket.status !== "resolved" && asksForResolution(resolutionNote, ticket.labels))
+    state.push(button(BUTTONS.skipResolution, "Resolve without note", "⏩"));
   return [
     {
       type: ComponentType.Container,
@@ -290,4 +297,7 @@ export function panel(
       ],
     },
   ];
+}
+export function asksForResolution(trigger: string | undefined, labels: string[]): boolean {
+  return trigger === "*" || (trigger !== undefined && labels.includes(trigger));
 }

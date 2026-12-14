@@ -198,6 +198,13 @@ const EARLIER_TICKETS = 5;
 
 /** A stored state that matches no conversation: the post's archived flag must be applied again. */
 const OUT_OF_DATE = "";
+
+/** Labels from the last sync (see stateOf). Older snapshots can lack them. */
+export function syncedLabels(state: string | undefined): string[] {
+  if (!state?.startsWith("[")) return [];
+  const labels: unknown = JSON.parse(state)[5];
+  return Array.isArray(labels) ? labels.filter((label): label is string => typeof label === "string") : [];
+}
 const UNKNOWN_CARDS = "?";
 /** Discord's epoch (ms since the Unix epoch), and how far its clock may be from the Worker's. */
 const DISCORD_EPOCH = 1420070400000n;

@@ -20,7 +20,7 @@ import {
 import type { Settings } from "../config.ts";
 import { draftFromMessage, lastCodeBlock } from "../relay/format.ts";
 import { filesTooLarge, fileTooLarge, isDiscordAttachmentUrl, NOT_LINKED, UserError } from "./common.ts";
-import { BUTTONS, blockConfirmation, NONE, PANEL } from "./components.ts";
+import { asksForResolution, BUTTONS, blockConfirmation, NONE, PANEL } from "./components.ts";
 import { CONTENT_MAX, REPLY_WITH_THIS } from "./definitions.ts";
 import type { Draft } from "./draft.ts";
 import { type AttachmentRef, type CommandAction, type CommandJob, prioritySchema, READ_ONLY_ACTIONS } from "./job.ts";
@@ -32,6 +32,7 @@ interface Ticket {
 
 interface HandlerDeps {
   settings: Settings;
+  resolutionContext?(ticket: Ticket): Promise<{ labels: string[]; summary?: string }>;
   /** The conversation the relay mapped to this forum post, if any. */
   ticketForThread(threadId: string): Promise<Ticket | undefined>;
   /** The draft of a triage bot's answer in the post: the one its hook sent, else read from the answer. */
@@ -80,7 +81,7 @@ export async function handleInteraction(interaction: APIInteraction, deps: Handl
       case InteractionType.MessageComponent:
         return await component(context, interaction);
       default:
-        return command(context, interaction);
+        return await command(context, interaction);
     }
   } catch (error) {
     if (error instanceof UserError) return privately(`❌ ${error.message}`);
@@ -99,7 +100,7 @@ interface Context {
   panel: boolean;
 }
 
-function command(context: Context, interaction: APIApplicationCommandInteraction): HandlerResult {
+async function command(context: Context, interaction: APIApplicationCommandInteraction): Promise<HandlerResult> {
   const { data } = interaction;
   if (data.type === ApplicationCommandType.Message) {
     return data.name === REPLY_WITH_THIS ? replyWithThis(context, interaction) : privately("Unknown command.");
@@ -109,7 +110,7 @@ function command(context: Context, interaction: APIApplicationCommandInteraction
     case "note":
       return inline(context, interaction, data.name) ?? { response: editor(context, data.name, undefined) };
     case "resolve":
-      return defer(context, { type: "status", status: "resolved" });
+      return resolve(context);
     case "reopen":
       return defer(context, { type: "status", status: "open" });
     case "pending":
@@ -232,7 +233,7 @@ function message(
 
 function submit(context: Context, interaction: APIModalSubmitInteraction): HandlerResult {
   const [kind, , opened] = interaction.data.custom_id.split(":");
-  if (kind !== "reply" && kind !== "note") throw new UserError("Unknown form.");
+
   // A reply that opened with a draft sends it, edited or not: the card stops offering it (see Relay.draftUsed).
   const draft = kind === "reply" && opened && /^\d{17,20}$/.test(opened) ? opened : undefined;
 
@@ -241,6 +242,34 @@ function submit(context: Context, interaction: APIModalSubmitInteraction): Handl
   );
   // Ids are "<name>:<nonce>" (see `editor`).
   const input = (name: string) => inputs.find((component) => component.custom_id.split(":", 1)[0] === name);
+  if (kind === "resolution") {
+    const skip = input("skip");
+    const rows: string[] = [];
+    if (!(skip?.type === ComponentType.Checkbox && skip.value)) {
+      for (const key of Object.keys(fields)) {
+        const field = input(key);
+        if (field?.type !== ComponentType.TextInput || !field.value.trim()) continue;
+        let value = field.value.trim();
+        if (key === "follow_up") {
+          if (!URL.canParse(value)) throw new UserError("Use an HTTP or HTTPS issue or PR link.");
+          const url = new URL(value);
+          if (!["https:", "http:"].includes(url.protocol))
+            throw new UserError("Use an HTTP or HTTPS issue or PR link.");
+          value = url.origin + url.pathname;
+        }
+        rows.push(`${key}: ${redact(value)}`);
+      }
+    }
+    return defer(
+      { ...context, panel: opened === "panel" },
+      {
+        type: "status",
+        status: "resolved",
+        ...(rows.length ? { resolution: ["Resolution:", ...rows].join("\n") } : {}),
+      },
+    );
+  }
+  if (kind !== "reply" && kind !== "note") throw new UserError("Unknown form.");
   const text = input("content");
   const upload = input("files");
   const from = input("from");
@@ -417,8 +446,10 @@ async function component(context: Context, interaction: APIMessageComponentInter
       if (chatwootUserId === undefined) return privately(NOT_LINKED);
       return defer(context, { type: "assign", chatwootUserId });
     }
-    case BUTTONS.resolve:
+    case BUTTONS.skipResolution:
       return defer(context, { type: "status", status: "resolved" });
+    case BUTTONS.resolve:
+      return resolve(context);
     case BUTTONS.reopen:
       return defer(context, { type: "status", status: "open" });
     case BUTTONS.snooze:
@@ -451,7 +482,8 @@ async function component(context: Context, interaction: APIMessageComponentInter
   // The panel's status buttons carry their value: "panel:status:resolved".
   if (data.custom_id.startsWith(`${PANEL.status}:`)) {
     const status = data.custom_id.slice(PANEL.status.length + 1);
-    if (status === "open" || status === "resolved") return defer(context, { type: "status", status });
+    if (status === "resolved") return resolve(context);
+    if (status === "open") return defer(context, { type: "status", status });
     return snooze(context, status, Date.now());
   }
   if (data.component_type !== ComponentType.StringSelect) return privately("Unknown button.");
@@ -501,4 +533,52 @@ export function privately(content: string): HandlerResult {
 
 function invokerId(interaction: APIInteraction): string | undefined {
   return interaction.member?.user.id ?? interaction.user?.id;
+}
+
+const fields = { symptom: "Symptom", cause: "Cause", fix: "Fix", follow_up: "Follow-up link (issue or PR)" };
+async function resolve(context: Context): Promise<HandlerResult> {
+  const { settings, resolutionContext } = context.deps;
+  const trigger = settings.config.relay.resolutionNote;
+  const info = trigger ? await resolutionContext?.(context.ticket) : undefined;
+  if (!asksForResolution(trigger, info?.labels ?? [])) return defer(context, { type: "status", status: "resolved" });
+  const nonce = context.interaction.id;
+  const summary = settings.config.triage.userId && info?.summary;
+  return {
+    response: {
+      type: InteractionResponseType.Modal,
+      data: {
+        custom_id: `resolution:${nonce}${context.panel ? ":panel" : ""}`,
+        title: `Resolve #${context.ticket.conversationId} · Private note`,
+        components: [
+          ...Object.entries(fields).map(([key, label]) => ({
+            type: ComponentType.Label as const,
+            label,
+            component: {
+              type: ComponentType.TextInput as const,
+              custom_id: `${key}:${nonce}`,
+              style: key === "follow_up" ? TextInputStyle.Short : TextInputStyle.Paragraph,
+              required: false,
+              max_length: 500,
+              ...(key === "symptom" && summary ? { value: redact(summary) } : {}),
+            },
+          })),
+          {
+            type: ComponentType.Label,
+            label: "Resolve without note",
+            component: { type: ComponentType.Checkbox, custom_id: `skip:${nonce}` },
+          },
+        ],
+      },
+    },
+  };
+}
+/** Keep each value on one line and mask common credentials before queuing. */
+export function redact(value: string): string {
+  return value
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\bBearer\s+\S+/gi, "Bearer [redacted]")
+    .replace(/(\b(?:[\w-]*token|api[_-]?key|password|secret)\s*[:=]\s*)\S+/gi, "$1[redacted]")
+    .replace(/\b(?:sk-|ghp_|github_pat_)[\w-]+/g, "[redacted]")
+    .slice(0, 500);
 }

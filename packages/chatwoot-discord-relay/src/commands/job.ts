@@ -21,6 +21,7 @@ const actionSchema = z.discriminatedUnion("type", [
     status: z.enum(["open", "resolved", "pending", "snoozed"]),
     /** Unix seconds when a snoozed conversation reopens; without it, the contact's next reply does. */
     snoozedUntil: z.number().int().optional(),
+    resolution: z.string().max(4000).optional(),
   }),
   z.object({ type: z.literal("priority"), priority: prioritySchema.nullable() }),
   z.object({ type: z.literal("block") }),

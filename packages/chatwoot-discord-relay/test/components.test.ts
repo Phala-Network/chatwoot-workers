@@ -96,3 +96,24 @@ describe("ticket menus", () => {
     expect(content.endsWith(" · +35")).toBe(true);
   });
 });
+it("offers one-click resolution without a note only on eligible cards", () => {
+  const card = (trigger: string) =>
+    ticketCard(
+      {
+        title: "Acme #1",
+        customer: "Jane",
+        details: [],
+        url: "https://example.org",
+        status: "open",
+        assignee: null,
+        labels: ["technical"],
+        waitingSince: null,
+        snoozedUntil: null,
+        note: null,
+      },
+      undefined,
+      trigger,
+    );
+  expect(panelSelect(card("technical"), "ticket:resolve-without-note")).toBeDefined();
+  expect(panelSelect(card("billing"), "ticket:resolve-without-note")).toBeUndefined();
+});

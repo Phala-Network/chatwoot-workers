@@ -86,6 +86,14 @@ export async function executeCommand(job: CommandJob, settings: Settings, fetch:
       }
       case "status": {
         const { status, snoozedUntil } = action;
+        if (status === "resolved" && action.resolution) {
+          await chatwoot.createMessage(accountId, conversationId, {
+            content: action.resolution,
+            private: true,
+            files: [],
+            sendAsAgent: false,
+          });
+        }
         if (status === "pending") {
           const conversation = await existing(chatwoot.getConversation(accountId, conversationId));
           if (conversation.inbox_id === undefined) throw new UserError("This conversation has no inbox.");
