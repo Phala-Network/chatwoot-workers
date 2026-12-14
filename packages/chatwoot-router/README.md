@@ -249,7 +249,15 @@ ids and outcomes, never message bodies or credentials. See [SECURITY.md](https:/
    disables intake. Example secret structure with fictional values follows.
 
 ```json
-{"probes":{"secret":"replace-with-a-unique-random-secret","account":1,"inbox":9,"contact":7,"sourceId":"monitor"}}
+{
+  "probes": {
+    "secret": "replace-with-a-unique-random-secret",
+    "account": 1,
+    "inbox": 9,
+    "contact": 7,
+    "sourceId": "monitor"
+  }
+}
 ```
 
 3. POST UTF-8 JSON up to 16 KiB to `/alerts/probes`. Send Unix seconds in `X-Alert-Timestamp`
@@ -258,7 +266,7 @@ ids and outcomes, never message bodies or credentials. See [SECURITY.md](https:/
    A trusted sender can map provider alerts to this generic format. Strip sensitive data from summaries.
 
 ```json
-{"incident":"db-1","eventId":"evt-1","status":"firing","severity":"critical","summary":"High latency"}
+{ "incident": "db-1", "eventId": "evt-1", "status": "firing", "severity": "critical", "summary": "High latency" }
 ```
 
 Use `firing` or `resolved`, severity `info`, `warning` or `critical`, and 1–2000 summary characters.
