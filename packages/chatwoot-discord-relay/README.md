@@ -396,6 +396,34 @@ Upgrading from a relay with built-in routing (0.28.0 or earlier) and rolling bac
 [Operations](https://github.com/Phala-Network/chatwoot-workers/blob/main/packages/chatwoot-discord-relay/docs/operations.md) and the router's
 [upgrade and rollback instructions](https://github.com/Phala-Network/chatwoot-workers/tree/main/packages/chatwoot-router#upgrade-and-rollback).
 
+## Optional resolution notes
+
+Set `relay.resolutionNote` to a single Chatwoot label such as `"technical"`, or `"*"` for all tickets.
+Omit it to keep immediate resolution. Matching uses labels from the last successful post sync.
+A missing or outdated snapshot can miss a match. **Resolve** on the card or Manage panel and `/resolve`
+open an editable private note. **Resolve without note** on the card bypasses the form in one click.
+You can also submit an empty form or check **Resolve without note** to discard prefilled text.
+
+Each field is optional and limited to 500 characters. Collect private notes headed `Resolution:`
+and split each subsequent line on the first `: `. Empty fields are omitted and whitespace is collapsed.
+
+```text
+Resolution:
+symptom: Upload timed out
+cause: Proxy timeout too short
+fix: Increased proxy timeout
+follow_up: https://github.com/example/project/issues/42
+```
+
+Use HTTP(S) links. The relay removes credentials, query strings and fragments from the follow-up URL
+and masks common token and password patterns. Review for sensitive details before submitting.
+Private notes may appear in the staff Discord post. The relay saves the note before changing status.
+If that second request fails, check Chatwoot and use **Resolve without note** to avoid duplicates.
+
+With `triage.userId` configured, include an optional `summary` string (up to 4,000 characters) alongside
+`draft` in the signed hook below. The latest accepted answer's summary prefills **Symptom** for up to
+14 days. Existing hooks that send only a draft leave the form blank.
+
 ## Triage bot hook
 
 The Worker does not see Discord messages, so a triage bot's side reports each answer once it is

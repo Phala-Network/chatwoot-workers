@@ -87,6 +87,11 @@ export const configSchema = z
       .prefault({}),
     relay: z
       .strictObject({
+        /** Ask on this label, or on every ticket with "*". */
+        resolutionNote: z
+          .string()
+          .regex(/^(?:\*|[a-z0-9_-]{1,255})$/)
+          .optional(),
         /** A very long message is cut after this many Discord messages. */
         maxChunks: z.number().int().min(1).max(10).default(4),
         /** Conversation custom attribute used as a topic tag. */

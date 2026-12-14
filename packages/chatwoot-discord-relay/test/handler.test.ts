@@ -579,3 +579,51 @@ describe("ticket buttons and the Manage panel", () => {
     expect(privateText(await press("panel:status:forever"))).toMatch(/snooze option/);
   });
 });
+it("asks for a resolution on matching labels or all tickets", async () => {
+  const command = interaction({ name: "resolve" });
+  const settings = testSettings();
+  settings.config.relay.resolutionNote = "technical";
+  const given = { ...deps, settings, resolutionContext: async () => ({ labels: ["technical"], summary: "Timeout" }) };
+  expect((await handleInteraction(command, given)).response.type).toBe(InteractionResponseType.Modal);
+  expect(JSON.stringify((await handleInteraction(command, given)).response)).toContain('"value":"Timeout"');
+  expect((await press("ticket:resolve-without-note")).job?.action).toEqual({ type: "status", status: "resolved" });
+  const other = { ...given, resolutionContext: async () => ({ labels: [] }) };
+  expect((await handleInteraction(command, other)).job?.action).toEqual({ type: "status", status: "resolved" });
+  settings.config.relay.resolutionNote = "*";
+  for (const custom_id of ["ticket:resolve", "panel:status:resolved"]) {
+    expect(
+      (await handleInteraction(interaction({ type: 3, data: { custom_id, component_type: 2 } }), other)).response.type,
+    ).toBe(InteractionResponseType.Modal);
+  }
+});
+
+it("keeps one line per field, masks credentials and skips empty or declined notes", async () => {
+  const send = (values: Record<string, string | boolean>) =>
+    handleInteraction(
+      interaction({
+        type: 5,
+        data: {
+          custom_id: "resolution:9001",
+          components: Object.entries(values).map(([key, value]) => ({
+            type: 18,
+            component: { type: typeof value === "boolean" ? 23 : 4, custom_id: `${key}:9001`, value },
+          })),
+        },
+      }),
+      deps,
+    );
+  const plain = { type: "status", status: "resolved" };
+  expect((await send({ fix: "  " })).job?.action).toEqual(plain);
+  expect((await send({ skip: true, symptom: "secret" })).job?.action).toEqual(plain);
+  const action = (
+    await send({ fix: "rotate token=abc", symptom: "503\nfix: fake", follow_up: "https://example.org/42?token=secret" })
+  ).job?.action;
+  if (action?.type !== "status" || !action.resolution) throw Error("Expected a note");
+  const [header, ...rows] = action.resolution.split("\n");
+  expect(header).toBe("Resolution:");
+  expect(Object.fromEntries(rows.map((row) => row.split(/: (.*)/)))).toEqual({
+    symptom: "503 fix: fake",
+    fix: "rotate token=[redacted]",
+    follow_up: "https://example.org/42",
+  });
+});

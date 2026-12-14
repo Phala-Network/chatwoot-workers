@@ -594,3 +594,20 @@ describe("executeCommand", () => {
     expect(content).toMatch(/^❌ Chatwoot or Discord did not answer in time\. Check in Chatwoot whether it was done/);
   });
 });
+it("saves a private resolution before changing status and stops if the note fails", async () => {
+  const action = { type: "status", status: "resolved", resolution: "Resolution:\nfix: Retry" } as const;
+  const { result, requests } = run(
+    action,
+    ok("POST", `${conversation}/messages`),
+    ok("POST", `${conversation}/toggle_status`),
+  );
+  expect(await result).toBe("✅ Resolved.");
+  expect(JSON.parse(requests[1]?.body ?? "")).toMatchObject({ private: true, content: action.resolution });
+  expect(requests[2]?.url.pathname).toContain("toggle_status");
+  const failed = run(
+    action,
+    on("POST", `${conversation}/messages`, () => json({}, { status: 403 })),
+  );
+  expect(await failed.result).toContain("❌");
+  expect(failed.requests).toHaveLength(2);
+});

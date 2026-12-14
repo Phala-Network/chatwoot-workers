@@ -532,7 +532,13 @@ describe("worker", () => {
     const answerId = "100000000000009100";
     // The answer replies to the customer's message.
     const replyTo = world.acceptedMessages.find((post) => String(post.body.content).startsWith("help"))?.id ?? "";
-    const answer = { threadId: thread, answerId, replyTo, draft: "Hi, restart the agent from the dashboard." };
+    const answer = {
+      threadId: thread,
+      answerId,
+      replyTo,
+      summary: "Timeout token=example",
+      draft: "Hi, restart the agent from the dashboard.",
+    };
 
     expect((await triageHook(answer, "wrong-secret-0123456789abcdef0123")).status).toBe(401);
     expect((await triageHook({ threadId: thread, answerId })).status).toBe(400);
@@ -543,6 +549,9 @@ describe("worker", () => {
     expect((await triageHook(answer)).status).toBe(200);
     await drain();
 
+    expect(await conversationObject(24).resolutionContext(3, 24)).toMatchObject({
+      summary: "Timeout token=[redacted]",
+    });
     const moved = world.cards().slice(before);
     expect(moved).toHaveLength(1);
     expect(moved[0]).toMatchObject({ thread, body: { username: "Chatwoot", allowed_mentions: { parse: [] } } });
