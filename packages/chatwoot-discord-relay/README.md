@@ -322,7 +322,6 @@ A linked agent can right-click a customer message and choose **Apps → Open tic
 confirmation links to Chatwoot, then to the ticket post once the relay registers it. The contact's
 `identifier` is the author's Discord user ID. Text and Discord uploads form the first incoming
 message, subject to the relay's attachment limits. Bots, webhooks and linked agents are excluded.
-
 1. Create a dedicated Chatwoot API inbox with **Lock to single conversation** disabled. Give the
    relay and participating agents access. Keep the signed account webhook subscribed to
    `message_created` at `/chatwoot/webhook`. The same signed endpoint handles outgoing replies.

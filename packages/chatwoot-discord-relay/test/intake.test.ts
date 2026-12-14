@@ -93,7 +93,7 @@ it("creates one incoming ticket with attachment across repeated commands", async
     on("GET", `${base}/contacts/search`, () => json({ payload: [] })),
     on("POST", `${base}/contacts`, () => json({ payload: { contact: { id: 7, identifier: authorId } } })),
     on("POST", `${base}/conversations`, () => json({ id: 8, account_id: 3, inbox_id: 9, meta: { sender: { id: 7 } } })),
-    on("GET", /cdn.discordapp.com/, () => new Response("hey")),
+    on("GET", "cdn.discordapp.com/attachments/1/2/file.txt", () => new Response("hey")),
     patch,
   );
   const { intake } = await open(ALICE, {
