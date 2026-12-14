@@ -316,6 +316,50 @@ those. Discord does not allow commands in an archived post: in a resolved post, 
 message, which unarchives it. The relay archives it again on its next update while the
 conversation is resolved.
 
+### Open a ticket from Discord
+
+A linked agent can right-click a customer message and choose **Apps → Open ticket**. The private
+confirmation links to Chatwoot, then to the ticket post once the relay registers it. The contact's
+`identifier` is the author's Discord user ID. Text and Discord uploads form the first incoming
+message, subject to the relay's attachment limits. Bots, webhooks and linked agents are excluded.
+1. Create a dedicated Chatwoot API inbox with **Lock to single conversation** disabled. Give the
+   relay and participating agents access. Keep the signed account webhook subscribed to
+   `message_created` at `/chatwoot/webhook`. The same signed endpoint handles outgoing replies.
+2. Add `intake` to the intended `accounts[]` entry in the private relay configuration. Include
+   the inbox in `inboxIds` when filtering. Use the same server as the ticket forum. Each source
+   channel or thread ID belongs to one account. A parent channel does not include child threads.
+
+   ```json
+   {
+     "id": 3,
+     "name": "Acme",
+     "forumChannelId": "100000000000000055",
+     "intake": {
+       "guildId": "100000000000000044",
+       "channelIds": ["100000000000000028"],
+       "inboxId": 9,
+       "replies": false
+     }
+   }
+   ```
+
+3. Configure `agents` and `CHATWOOT_AGENT_TOKENS` for staff. Each command checks the agent's
+   own profile and account access. Grant staff **Use Application Commands** in the source channel.
+   Deploy as above with the existing Worker name and Hub storage. Allow the hourly registration
+   to run. Test twice on one customer message and verify one ticket and one forum post.
+4. To enable public replies, give the bot **View Channel**, **Read Message History**, and
+   **Send Messages** (also **Send Messages in Threads** for threads). Set `replies` to `true`
+   only where every channel reader may see support responses. Verify a public text reply arrives
+   once, with mentions suppressed, and that a private note stays internal.
+
+Intake is manual. Each selected message opens its own ticket. With replies enabled, the relay
+sends public text up to 2,000 characters from linked Chatwoot users as a Discord reply to the
+original message. Attachments stay in Chatwoot. Deleted source messages prevent delivery.
+Hub retains message IDs and routing mappings to prevent duplicate tickets and replies.
+Delivery is at most once. Check Chatwoot and Discord manually after a timeout or logged delivery
+failure. An ambiguous conversation creation remains reserved to prevent duplicate submissions.
+Remove `intake` to disable both directions, or set `replies` to `false` to stop outgoing delivery.
+
 ## Configuration reference
 
 Non-secret settings live in `CONFIG` in `cloudflare.config.ts`, validated at startup; an

@@ -10,6 +10,22 @@ const attachmentSchema = z.object({
   contentType: z.string().optional(),
   size: z.number(),
 });
+export const intakeSchema = z.object({
+  applicationId: z.string(),
+  token: z.string(),
+  interactionId: z.string(),
+  discordUserId: z.string(),
+  accountId: z.number().int().positive(),
+  inboxId: z.number().int().positive(),
+  guildId: z.string(),
+  channelId: z.string(),
+  messageId: z.string(),
+  authorId: z.string(),
+  username: z.string(),
+  content: z.string(),
+  files: z.array(attachmentSchema),
+});
+export type Intake = z.infer<typeof intakeSchema>;
 export type AttachmentRef = z.infer<typeof attachmentSchema>;
 
 /** Chatwoot's conversation priorities (`Conversation.priorities`); null clears the priority. */

@@ -21,9 +21,16 @@ import type { Settings } from "../config.ts";
 import { draftFromMessage, lastCodeBlock } from "../relay/format.ts";
 import { filesTooLarge, fileTooLarge, isDiscordAttachmentUrl, NOT_LINKED, UserError } from "./common.ts";
 import { BUTTONS, blockConfirmation, NONE, PANEL } from "./components.ts";
-import { CONTENT_MAX, REPLY_WITH_THIS } from "./definitions.ts";
+import { CONTENT_MAX, OPEN_TICKET, REPLY_WITH_THIS } from "./definitions.ts";
 import type { Draft } from "./draft.ts";
-import { type AttachmentRef, type CommandAction, type CommandJob, prioritySchema, READ_ONLY_ACTIONS } from "./job.ts";
+import {
+  type AttachmentRef,
+  type CommandAction,
+  type CommandJob,
+  type Intake,
+  prioritySchema,
+  READ_ONLY_ACTIONS,
+} from "./job.ts";
 
 interface Ticket {
   accountId: number;
@@ -41,6 +48,7 @@ interface HandlerDeps {
 export interface HandlerResult {
   response: APIInteractionResponse;
   job?: CommandJob;
+  intake?: Intake;
 }
 
 export async function handleInteraction(interaction: APIInteraction, deps: HandlerDeps): Promise<HandlerResult> {
@@ -56,6 +64,14 @@ export async function handleInteraction(interaction: APIInteraction, deps: Handl
   try {
     const threadId = interaction.channel?.id ?? interaction.channel_id;
     const ticket = threadId ? await deps.ticketForThread(threadId) : undefined;
+    if (
+      interaction.type === InteractionType.ApplicationCommand &&
+      interaction.data.type === ApplicationCommandType.Message &&
+      interaction.data.name === OPEN_TICKET
+    ) {
+      if (ticket || !threadId) return privately("Choose a customer message in a configured help channel.");
+      return openTicket(interaction, threadId, deps.settings);
+    }
     const account = ticket && deps.settings.account(ticket.accountId);
     if (!threadId || !ticket || !account) {
       return privately("Use this command inside a ticket post in the Chatwoot forum.");
@@ -86,6 +102,56 @@ export async function handleInteraction(interaction: APIInteraction, deps: Handl
     if (error instanceof UserError) return privately(`❌ ${error.message}`);
     throw error;
   }
+}
+
+function openTicket(
+  interaction: APIApplicationCommandInteraction,
+  channelId: string,
+  settings: Settings,
+): HandlerResult {
+  const { data, guild_id: guildId, member } = interaction;
+  const user = member?.user;
+  if (!user || user.bot || !settings.chatwootUserFor(user.id) || !settings.agentToken(user.id))
+    return privately(NOT_LINKED);
+  const account = settings.config.accounts.find((a) => a.intake?.channelIds.includes(channelId));
+  if (data.type !== ApplicationCommandType.Message || !guildId || account?.intake?.guildId !== guildId)
+    return privately("Choose a configured help channel.");
+  const target = data.resolved.messages[data.target_id];
+  if (
+    !target ||
+    target.id !== data.target_id ||
+    target.channel_id !== channelId ||
+    target.webhook_id ||
+    target.author.bot ||
+    target.author.system ||
+    settings.chatwootUserFor(target.author.id) ||
+    ![0, 19].includes(target.type)
+  )
+    return privately("Choose a customer message.");
+  const files = target.attachments.map(attachmentRef);
+  checkFiles(files, settings);
+  if (!target.content.trim() && !files.length) return privately("Choose a message with text or attachments.");
+  return {
+    response: {
+      type: InteractionResponseType.DeferredChannelMessageWithSource,
+      data: { flags: MessageFlags.Ephemeral },
+    },
+    intake: {
+      interactionId: interaction.id,
+      applicationId: interaction.application_id,
+      token: interaction.token,
+      discordUserId: user.id,
+      accountId: account.id,
+      inboxId: account.intake.inboxId,
+      guildId,
+      channelId,
+      messageId: target.id,
+      authorId: target.author.id,
+      username: target.author.username,
+      content: target.content,
+      files,
+    },
+  };
 }
 
 interface Context {

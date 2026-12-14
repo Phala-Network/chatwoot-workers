@@ -8,6 +8,7 @@ import {
   type RESTPutAPIApplicationGuildCommandsJSONBody,
 } from "discord-api-types/v10";
 
+export const OPEN_TICKET = "Open ticket";
 export const REPLY_WITH_THIS = "Reply with this";
 
 /** Longest reply or note text accepted from Discord. */
@@ -115,4 +116,5 @@ export const COMMANDS: RESTPutAPIApplicationGuildCommandsJSONBody = [
   },
   { type: slash, name: "unblock", description: "Unblock this contact so their new messages are posted again" },
   { type: ApplicationCommandType.Message, name: REPLY_WITH_THIS },
+  { type: ApplicationCommandType.Message, name: OPEN_TICKET },
 ];

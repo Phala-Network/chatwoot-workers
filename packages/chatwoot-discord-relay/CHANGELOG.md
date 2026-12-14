@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Linked agents can use **Apps → Open ticket** in configured Discord channels to create an API
+  inbox conversation with text and attachments. Optional public text replies return to the original
+  message through signed account webhooks. See the README for `accounts[].intake` setup (#135).
+
 ## [0.55.1] - 2026-12-07
 
 ### Fixed

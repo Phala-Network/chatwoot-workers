@@ -12,6 +12,7 @@ import { FAILED } from "./commands/common.ts";
 import { CONTENT_MAX } from "./commands/definitions.ts";
 import { readDraft } from "./commands/draft.ts";
 import { handleInteraction, privately } from "./commands/handler.ts";
+import { publicReply } from "./commands/intake.ts";
 import { ConfigError } from "./config.ts";
 import { conversationStub } from "./conversation.ts";
 import { DiscordRest } from "./discord/rest.ts";
@@ -65,6 +66,8 @@ app.post("/chatwoot/webhook", bodyLimit({ maxSize: 2 * 1024 * 1024 }), async (c)
     return c.text("account does not match the webhook secret", 403);
   }
 
+  const reply = publicReply(payload, settings);
+  if (reply) await hub(c.env).enqueueReply(reply);
   const stub = conversationStub(c.env, target.accountId, target.conversationId);
   if (target.type === "message-updated") {
     await stub.enqueueMessageUpdate(target.accountId, target.conversationId, target.messageId);
@@ -149,6 +152,7 @@ app.post("/discord/interactions", bodyLimit({ maxSize: 1024 * 1024 }), async (c)
         }));
       },
     });
+    if (result.intake) await hub(c.env).enqueueIntake(result.intake);
     const job = result.job;
     // Durably queued before Discord learns it was accepted.
     if (job) await conversationStub(c.env, job.accountId, job.conversationId).enqueueCommand(job);

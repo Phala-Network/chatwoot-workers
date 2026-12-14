@@ -12,6 +12,8 @@ import { CONVERSATIONS_PER_PAGE, chatwootClient } from "../../../shared/chatwoot
 import { parseJson } from "../../../shared/json.ts";
 import { errorFields, log } from "../../../shared/log.ts";
 import { retryDelay } from "../../../shared/store.ts";
+import { confirm, confirmationSchema, createTicket, type Reply, replySchema, sendReply } from "./commands/intake.ts";
+import { type Intake, intakeSchema } from "./commands/job.ts";
 import { commandRegistrationHash, commandRegistrationPayload, registerGuildCommands } from "./commands/registration.ts";
 import { relaysInbox, type Settings } from "./config.ts";
 import { conversationStub } from "./conversation.ts";
@@ -31,6 +33,9 @@ export function hub(env: Env) {
 
 const id = z.number().int().positive();
 const payloadSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("reply"), reply: replySchema }),
+  z.object({ type: z.literal("intake"), job: intakeSchema }),
+  z.object({ type: z.literal("link"), confirmation: confirmationSchema, threadId: z.string() }),
   z.object({ type: z.literal("sweep"), accountId: id }),
   z.object({ type: z.literal("queue") }),
   // A conversation the sweep could not hand over, given to its object by a job that retries.
@@ -56,6 +61,16 @@ export class Hub extends DurableObject<Env> {
     this.store.keepThreadIndexOnly();
   }
 
+  async enqueueReply(reply: Reply) {
+    this.enqueue({ type: "reply", reply });
+    await this.schedule();
+  }
+
+  async enqueueIntake(job: Intake) {
+    this.enqueue({ type: "intake", job });
+    await this.schedule();
+  }
+
   ticketForThread(threadId: string): { accountId: number; conversationId: number } | null {
     return this.store.ticketForThread(threadId) ?? null;
   }
@@ -66,6 +81,13 @@ export class Hub extends DurableObject<Env> {
       const owner = this.store.ticketForThread(threadId);
       if (owner && (owner.accountId !== accountId || owner.conversationId !== conversationId)) return false;
       this.store.updateConversation(accountId, conversationId, { threadId });
+      const key = `confirm:${accountId}:${conversationId}`;
+      const saved = confirmationSchema.safeParse(parseJson(this.store.get(key)));
+      if (saved.success) {
+        this.enqueue({ type: "link", confirmation: saved.data, threadId });
+        this.store.delete(key);
+        this.ctx.waitUntil(this.schedule());
+      }
       return true;
     });
   }
@@ -169,6 +191,60 @@ export class Hub extends DurableObject<Env> {
     };
     try {
       switch (payload.type) {
+        case "reply":
+          this.store.deleteJob(job.key);
+          try {
+            await sendReply(payload.reply, settings, this.store, context.rest);
+          } catch {
+            log.warn("Discord customer reply failed", { job: job.key });
+          }
+          return true;
+        case "link":
+        case "intake": {
+          this.store.deleteJob(job.key);
+          if (Date.now() - job.createdAt > 14 * 60 * 1000) return true;
+          try {
+            if (payload.type === "link") {
+              const c = payload.confirmation;
+              if (
+                settings.agentToken(c.discordUserId) &&
+                this.store.conversation(c.accountId, c.conversationId)?.threadId === payload.threadId
+              )
+                await confirm(context.rest, c, `Ticket #${c.conversationId} · <#${payload.threadId}>`);
+            } else {
+              const input = payload.job;
+              let conversationId: number;
+              try {
+                conversationId = await createTicket(input, settings, this.store, budget.fetch);
+              } catch {
+                await confirm(
+                  context.rest,
+                  input,
+                  "Could not confirm ticket creation. Check Chatwoot before retrying.",
+                );
+                return true;
+              }
+              const { accountId } = input;
+              const thread = this.store.conversation(accountId, conversationId)?.threadId;
+              const url = `${settings.frontendUrl}/app/accounts/${accountId}/conversations/${conversationId}`;
+              await confirm(context.rest, input, `Ticket #${conversationId} · ${thread ? `<#${thread}>` : `<${url}>`}`);
+              if (!thread) {
+                const confirmation = confirmationSchema.parse({ ...input, conversationId });
+                const now = this.store.conversation(accountId, conversationId)?.threadId;
+                if (now) this.enqueue({ type: "link", confirmation, threadId: now });
+                else
+                  this.store.set(
+                    `confirm:${accountId}:${conversationId}`,
+                    JSON.stringify(confirmation),
+                    14 * 60 * 1000,
+                  );
+              }
+            }
+          } catch {
+            log.warn("intake confirmation failed", { job: job.key });
+          }
+          return true;
+        }
         case "sweep":
           await this.sweep(payload.accountId, context, budget);
           break;
@@ -276,6 +352,12 @@ export class Hub extends DurableObject<Env> {
 
 function jobKey(payload: JobPayload): string {
   switch (payload.type) {
+    case "reply":
+      return `reply:${payload.reply.account.id}:${payload.reply.id}`;
+    case "intake":
+      return `open:${payload.job.interactionId}`;
+    case "link":
+      return `link:${payload.threadId}`;
     case "sweep":
       return `sweep:${payload.accountId}`;
     case "queue":
@@ -286,6 +368,8 @@ function jobKey(payload: JobPayload): string {
 }
 
 function requiredBudget(payload: JobPayload, settings: Settings): number {
+  if (payload.type === "intake") return 8 + payload.job.files.length;
+  if (payload.type === "link" || payload.type === "reply") return 3;
   if (payload.type === "queue") return queueBudget(settings.config.accounts.length);
   // A page of conversations, and one call per conversation in it.
   return payload.type === "sweep" ? 1 + CONVERSATIONS_PER_PAGE : 1;

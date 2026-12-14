@@ -271,7 +271,7 @@ describe("interaction handler", () => {
       ]);
     }
     const menuCommands = COMMANDS.filter((command) => command.type === 3);
-    expect(menuCommands.map((command) => command.name)).toEqual([REPLY_WITH_THIS]);
+    expect(menuCommands.map((command) => command.name)).toEqual([REPLY_WITH_THIS, "Open ticket"]);
     expect(menuCommands[0]).not.toHaveProperty("description");
     expect(COMMANDS.find((command) => command.name === "snooze")).toMatchObject({
       description: "Snooze the conversation (default: 7 days)",
