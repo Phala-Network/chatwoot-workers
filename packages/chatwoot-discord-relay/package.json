@@ -65,10 +65,10 @@
     "prepack": "npm run build:package"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "2.0.0-beta.v.3"
+    "@cloudflare/vite-plugin": "2.1.1"
   },
   "dependencies": {
-    "discord-api-types": "^0.38.57",
+    "discord-api-types": "^0.38.64",
     "discord-interactions": "^4.4.0",
     "hono": "^4.13.13",
     "jsonc-parser": "^3.3.1",
